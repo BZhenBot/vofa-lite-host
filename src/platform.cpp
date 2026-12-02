@@ -17,7 +17,6 @@
 #include <sys/wait.h>
 #ifdef __APPLE__
 #include <IOKit/serial/ioss.h>
-#include <mach-o/dyld.h>
 #endif
 #endif
 namespace vofa {
@@ -111,15 +110,6 @@ void launch_browser(const std::string& url){
  execlp("xdg-open","xdg-open",url.c_str(),static_cast<char*>(nullptr));
 #endif
  _exit(127);}_exit(0);}if(pid>0){int status;while(waitpid(pid,&status,0)<0&&errno==EINTR){}}
-#endif
-}
-std::filesystem::path executable_dir(){
-#ifdef _WIN32
- char path[32768];DWORD n=GetModuleFileNameA(nullptr,path,sizeof path);return std::filesystem::path(std::string(path,n)).parent_path();
-#elif defined(__APPLE__)
- uint32_t size=0;_NSGetExecutablePath(nullptr,&size);std::vector<char> p(size);if(_NSGetExecutablePath(p.data(),&size)==0)return std::filesystem::weakly_canonical(p.data()).parent_path();return std::filesystem::current_path();
-#else
- char path[4096];ssize_t n=readlink("/proc/self/exe",path,sizeof path);if(n>0)return std::filesystem::path(std::string(path,size_t(n))).parent_path();return std::filesystem::current_path();
 #endif
 }
 }

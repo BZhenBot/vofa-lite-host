@@ -2,6 +2,7 @@
 #include "json.hpp"
 #include <functional>
 #include <filesystem>
+#include <optional>
 #include <mutex>
 #include <thread>
 #include <atomic>
@@ -26,7 +27,7 @@ class Serial {
 public:
  ~Serial();void open(const std::string&,int);int read(char*,size_t);void close();
 };
-Json ports();std::string select_folder();void launch_browser(const std::string&);std::filesystem::path executable_dir();
+Json ports();std::string select_folder();void launch_browser(const std::string&);
 std::string date_string();std::string time_string();
 std::filesystem::path next_filename(const std::string&,const std::string&,const std::string&,unsigned start=0);
 class Recorder {
@@ -43,5 +44,5 @@ class Host {
 public:
  explicit Host(std::filesystem::path);~Host();Json api(const std::string&,const std::string&,const Json&,const std::map<std::string,std::string>&);
 };
-void serve(Host&,const std::string&,int,const std::filesystem::path&,bool);
+void serve(Host&,const std::string&,int,const std::optional<std::filesystem::path>&,bool);
 }

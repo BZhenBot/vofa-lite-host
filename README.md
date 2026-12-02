@@ -31,3 +31,26 @@ cmake --build build --config Release
 ```
 
 启动后自动在默认浏览器打开 `http://127.0.0.1:8765`（也可使用 `--port 8765 --no-browser` 参数运行）。
+
+前端页面、样式和脚本在构建时嵌入可执行文件。解压发布包后，只需将
+`vofa_lite_host`（Windows 上为 `vofa_lite_host.exe`）放到任意目录即可运行。
+程序默认在当前工作目录读写 `config.json`，并将录制保存到 `recordings/`。
+可通过 `--config <path>` 指定配置文件。前端开发时可通过
+`--web-dir <path>` 从指定目录读取 `index.html`、`app.css` 和 `app.js`。
+
+## 打包与发布
+
+在目标平台安装 CMake（3.16 或更高版本）和 C++17 编译器，在仓库根目录运行对应命令：
+
+| 平台 | 命令 | `dist/` 产物 |
+| --- | --- | --- |
+| Linux | `bash scripts/package-linux.sh` | `vofa-lite-host-linux.tar.gz` |
+| macOS | `bash scripts/package-macos.sh` | `vofa-lite-host-macos.tar.gz`、`vofa_lite_host` 和 `VOFA Lite Host.app` |
+| Windows | `./scripts/package-windows.ps1`（PowerShell，使用 MSVC） | `vofa-lite-host-windows.zip` |
+
+macOS 压缩包同时包含命令行程序和可从 Finder 启动的 `VOFA Lite Host.app`。
+应用从 `~/Library/Application Support/VOFA Lite Host/` 读写配置和默认录制文件。
+发布包按构建机的目标架构生成，macOS 应用未进行 Developer ID 签名或公证。
+
+GitHub Actions 的 **Release packages** 工作流可手动运行并下载三个平台的构建产物。
+推送 `v*` 标签时，工作流会在各平台构建并验证独立运行，然后将压缩包上传到该标签的 GitHub Release。

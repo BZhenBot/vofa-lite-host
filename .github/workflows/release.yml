@@ -1,0 +1,74 @@
+name: Release packages
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            archive: vofa-lite-host-linux.tar.gz
+          - os: macos-latest
+            platform: macos
+            archive: vofa-lite-host-macos.tar.gz
+          - os: windows-latest
+            platform: windows
+            archive: vofa-lite-host-windows.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package Linux
+        if: matrix.platform == 'linux'
+        run: bash scripts/package-linux.sh
+      - name: Package macOS
+        if: matrix.platform == 'macos'
+        run: bash scripts/package-macos.sh
+      - name: Package Windows
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: ./scripts/package-windows.ps1
+      - name: Test standalone web server
+        run: ctest --test-dir build -C Release --output-on-failure -R "^standalone_web$"
+      - name: Run remaining Linux tests
+        if: matrix.platform == 'linux'
+        run: ctest --test-dir build -C Release --output-on-failure -E "^standalone_web$"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vofa-lite-host-${{ matrix.platform }}
+          path: dist/${{ matrix.archive }}
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish archives to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/vofa-lite-host-*
+          else
+            gh release create "$TAG" dist/vofa-lite-host-* --verify-tag --generate-notes
+          fi

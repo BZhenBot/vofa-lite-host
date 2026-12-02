@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import socket
 import struct
 import subprocess
@@ -13,7 +14,8 @@ import sys
 import tempfile
 import time
 
-binary, web = map(lambda p: str(Path(p).resolve()), sys.argv[1:])
+binary, web = map(lambda p: str(Path(p).resolve()), sys.argv[1:3])
+standalone = sys.argv[3:] == ["--standalone"]
 
 
 def wait_for(fn, timeout=4):
@@ -26,7 +28,7 @@ def wait_for(fn, timeout=4):
     raise AssertionError('Timed out')
 
 
-with tempfile.TemporaryDirectory(prefix='http-test-', dir=Path.cwd()) as temp:
+with tempfile.TemporaryDirectory(prefix='http-test-', dir=None if standalone else Path.cwd()) as temp:
     root = Path(temp)
     try:
         with socket.socket() as probe:
@@ -58,11 +60,12 @@ with tempfile.TemporaryDirectory(prefix='http-test-', dir=Path.cwd()) as temp:
         assert status == 200 and data['ok'], (status, data)
         return data
 
-    def start():
+    def start(executable=binary, web_dir=None, cwd=root):
         global process
-        process = subprocess.Popen([binary, '--host', '127.0.0.1', '--port', str(port),
-                                    '--no-browser', '--web-dir', web, '--config', str(root/'config.json')],
-                                   cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        args = [executable, '--host', '127.0.0.1', '--port', str(port), '--no-browser']
+        if web_dir is not None:
+            args += ['--web-dir', web_dir]
+        process = subprocess.Popen(args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         def ready():
             if process.poll() is not None:
                 raise AssertionError(process.communicate())
@@ -83,12 +86,32 @@ with tempfile.TemporaryDirectory(prefix='http-test-', dir=Path.cwd()) as temp:
         if os.name != 'nt':
             assert process.returncode == 0, process.communicate()
 
-    try:
-        start()
+    def check_assets():
         for path, filename in [('/', 'index.html'), ('/index.html', 'index.html'),
                                ('/app.css', 'app.css'), ('/app.js', 'app.js')]:
             status, content = request(path)
             assert status == 200 and content == (Path(web)/filename).read_bytes()
+    try:
+        if standalone:
+            # Isolate the executable from both the source tree and the working directory.
+            installed = root / Path(binary).name
+            shutil.copy2(binary, installed)
+            empty = root / 'empty'
+            empty.mkdir()
+            start(str(installed), None, empty)
+            check_assets()
+            stop()
+            sys.exit(0)
+
+        override = root / 'web-override'
+        shutil.copytree(web, override)
+        start(web_dir=str(override))
+        check_assets()
+        replacement = b'// local override\r\n'
+        (override / 'app.js').write_bytes(replacement)
+        assert request('/app.js') == (200, replacement)
+        (override / 'app.css').unlink()
+        assert request('/app.css')[0] == 404
         assert request('/../docs/API_SPEC.md')[0] == 404
         assert request('/%2e%2e/config.json')[0] == 404
         assert api('ports')['ports'][0]['device'] == 'DEMO'
@@ -163,7 +186,7 @@ with tempfile.TemporaryDirectory(prefix='http-test-', dir=Path.cwd()) as temp:
         assert request('/api/connect', {'port': str(root/'missing'), 'baudrate': 9600})[0] == 400
         api('disconnect', {})
         stop()
-        start()
+        start(web_dir=str(override))
         config = api('config')['config']
         assert config['filename_prefix'] == 'test-' and config['save_dir'] == str(recordings)
         assert Path(preview['full_path']).read_text() == 'existing'

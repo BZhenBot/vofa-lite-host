@@ -1,0 +1,11 @@
+set(header "#pragma once\n\nnamespace vofa::embedded_web {\n")
+foreach(asset IN ITEMS index.html app.css app.js)
+  string(REPLACE "." "_" name "${asset}")
+  # Hex input preserves the original bytes, including line endings.
+  file(READ "${WEB_DIR}/${asset}" hex HEX)
+  string(REGEX REPLACE "(................................)" "\\1\n" lines "${hex}")
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${lines}")
+  string(APPEND header "inline constexpr unsigned char ${name}[] = {\n${bytes}\n0\n};\n")
+endforeach()
+string(APPEND header "}\n")
+file(WRITE "${OUTPUT}" "${header}")
