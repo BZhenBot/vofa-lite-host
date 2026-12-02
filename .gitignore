@@ -1,0 +1,20 @@
+# Build outputs
+build/
+cmake-build-*/
+out/
+*.exe
+*.out
+*.o
+*.obj
+*.pdb
+
+# Local runtime config and recordings
+config.json
+recordings/
+*.csv
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
