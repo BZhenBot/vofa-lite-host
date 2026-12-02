@@ -66,7 +66,7 @@
               <select id="portSelect"></select>
               <button id="refreshPortsBtn" class="btn btn-secondary btn-icon" type="button" title="刷新串口列表">↻</button>
             </div>
-            <input id="portManual" type="text" class="input-mono" placeholder="或手动输入路径，如 /dev/ttyUSB0、/dev/cu.usbmodem...、COM3" autocomplete="off">
+            <input id="portManual" type="text" class="input-mono" placeholder="手动路径：/dev/ttyUSB0 · /dev/cu.* · COM3" autocomplete="off">
           </div>
 
           <div class="form-grid-2">
@@ -125,8 +125,8 @@
               <input id="prefixInput" type="text" class="input-mono" placeholder="如 srt_" autocomplete="off">
             </div>
             <div class="form-group">
-              <label for="customNameInput">自定义文件名（留空按年月日）</label>
-              <input id="customNameInput" type="text" class="input-mono" placeholder="默认 YYYY-MM-DD.csv" autocomplete="off">
+              <label for="customNameInput">自定义文件名（留空按日期）</label>
+              <input id="customNameInput" type="text" class="input-mono" placeholder="YYYY-MM-DD.csv" autocomplete="off">
             </div>
           </div>
 
