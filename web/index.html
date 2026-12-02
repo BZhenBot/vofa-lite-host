@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VOFA Lite Host · 轻量串口采集上位机</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Status Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">VL</span>
+        <div class="brand-text">
+          <h1>VOFA Lite Host</h1>
+          <span class="brand-sub">C++ Native · Zero-Plot · Linux / macOS / Windows</span>
+        </div>
+      </div>
+
+      <div class="topbar-status">
+        <div id="connBadge" class="status-pill is-idle">
+          <span class="dot"></span>
+          <span id="connBadgeText">未连接</span>
+        </div>
+        <div id="recBadge" class="status-pill is-rec hidden">
+          <span class="dot pulse"></span>
+          <span id="recBadgeText">录制中</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <label class="inline-control" title="降低界面刷新频率可进一步减少 CPU 占用">
+          <span>刷新</span>
+          <select id="pollRate">
+            <option value="500">2 Hz</option>
+            <option value="200" selected>5 Hz</option>
+            <option value="100">10 Hz</option>
+            <option value="0">暂停</option>
+          </select>
+        </label>
+        <button id="themeToggle" class="btn btn-ghost btn-sm" type="button" title="切换深色/浅色主题">浅色</button>
+      </div>
+    </header>
+
+    <!-- Notification / Error Banner -->
+    <div id="toastBanner" class="toast hidden" role="status" aria-live="polite">
+      <span id="toastText"></span>
+      <button id="toastClose" class="toast-close" type="button" aria-label="关闭">×</button>
+    </div>
+
+    <!-- Main Two-Column Workspace -->
+    <div class="workspace">
+      <!-- Left Control Rail -->
+      <aside class="sidebar">
+        <!-- Card 1: Serial Connection -->
+        <section class="panel">
+          <div class="panel-head">
+            <h2>串口连接</h2>
+            <span class="tag">只读采集</span>
+          </div>
+
+          <div class="form-group">
+            <label for="portSelect">设备端口</label>
+            <div class="input-row">
+              <select id="portSelect"></select>
+              <button id="refreshPortsBtn" class="btn btn-secondary btn-icon" type="button" title="刷新串口列表">↻</button>
+            </div>
+            <input id="portManual" type="text" class="input-mono" placeholder="或手动输入路径，如 /dev/ttyUSB0、/dev/cu.usbmodem...、COM3" autocomplete="off">
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="protocolSelect">VOFA 协议</label>
+              <select id="protocolSelect">
+                <option value="justfloat">JustFloat (二进制)</option>
+                <option value="firewater">FireWater (文本)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="baudSelect">波特率</label>
+              <select id="baudSelect">
+                <option value="921600" selected>921600</option>
+                <option value="115200">115200</option>
+                <option value="230400">230400</option>
+                <option value="460800">460800</option>
+                <option value="1000000">1000000</option>
+                <option value="2000000">2000000</option>
+                <option value="custom">自定义…</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="customBaudWrap" class="form-group hidden">
+            <label for="customBaudInput">自定义波特率</label>
+            <input id="customBaudInput" type="number" min="300" max="12000000" step="100" value="921600">
+          </div>
+
+          <button id="connectBtn" class="btn btn-primary btn-block" type="button">连接设备</button>
+        </section>
+
+        <!-- Card 2: Streaming CSV Recording -->
+        <section class="panel">
+          <div class="panel-head">
+            <h2>数据保存</h2>
+            <span class="tag">流式 CSV · 按日期命名</span>
+          </div>
+
+          <div class="form-group">
+            <label for="saveDirInput">默认保存文件夹</label>
+            <div class="input-row">
+              <input id="saveDirInput" type="text" class="input-mono" placeholder="选择或输入默认保存目录" autocomplete="off">
+              <button id="pickFolderBtn" class="btn btn-secondary" type="button">选择</button>
+            </div>
+            <div class="field-actions">
+              <button id="saveDirBtn" class="btn btn-ghost btn-xs" type="button">保存为默认目录</button>
+              <span id="saveDirHint" class="hint-text"></span>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="prefixInput">可选前缀</label>
+              <input id="prefixInput" type="text" class="input-mono" placeholder="如 srt_" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label for="customNameInput">自定义文件名（留空按年月日）</label>
+              <input id="customNameInput" type="text" class="input-mono" placeholder="默认 YYYY-MM-DD.csv" autocomplete="off">
+            </div>
+          </div>
+
+          <div class="preview-box">
+            <div class="preview-label">将保存到</div>
+            <div id="filenamePreview" class="preview-path mono">—</div>
+          </div>
+
+          <div id="recStatsBox" class="rec-stats hidden">
+            <div class="rec-stat">
+              <span>已写帧数</span>
+              <strong id="recFrames" class="mono">0</strong>
+            </div>
+            <div class="rec-stat">
+              <span>文件大小</span>
+              <strong id="recBytes" class="mono">0 B</strong>
+            </div>
+            <div class="rec-stat">
+              <span>录制时长</span>
+              <strong id="recElapsed" class="mono">0.0 s</strong>
+            </div>
+          </div>
+
+          <button id="recordBtn" class="btn btn-danger btn-block" type="button">开始录制 CSV</button>
+        </section>
+      </aside>
+
+      <!-- Right Telemetry Monitor -->
+      <main class="content">
+        <!-- KPI Strip -->
+        <section class="kpi-strip" aria-label="实时采集指标">
+          <article class="kpi-card">
+            <div class="kpi-label">帧率 (FPS)</div>
+            <div id="kpiFps" class="kpi-value mono">0.0</div>
+            <div class="kpi-sub">Hz</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">吞吐速率</div>
+            <div id="kpiBps" class="kpi-value mono">0 B/s</div>
+            <div id="kpiProto" class="kpi-sub">JustFloat</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">累计帧 / 异常帧</div>
+            <div class="kpi-value mono">
+              <span id="kpiTotalFrames">0</span>
+              <span class="kpi-sep">/</span>
+              <span id="kpiBadFrames" class="kpi-bad">0</span>
+            </div>
+            <div class="kpi-sub">frames</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">通道数 / 运行时长</div>
+            <div class="kpi-value mono">
+              <span id="kpiChannels">0</span>
+              <span class="kpi-sep">·</span>
+              <span id="kpiElapsed">0.0s</span>
+            </div>
+            <div id="kpiTimeLocal" class="kpi-sub mono">--:--:--.---</div>
+          </article>
+        </section>
+
+        <!-- Numeric Channel Monitor -->
+        <section class="panel channel-panel">
+          <div class="channel-toolbar">
+            <div class="toolbar-left">
+              <h2>实时通道数值</h2>
+              <select id="presetSelect" class="select-sm" title="通道名称预设（同时用于 CSV 表头）">
+                <option value="auto" selected>自动识别 (SRT / 通用)</option>
+                <option value="raw">通用 (ch0..chN)</option>
+                <option value="srt_balance">SRT 平衡 (11+48ch)</option>
+                <option value="srt_bicycle">SRT 自行车 (13+48ch)</option>
+              </select>
+              <input id="channelSearch" type="search" class="input-sm" placeholder="筛选通道名或编号…" autocomplete="off">
+            </div>
+
+            <div class="toolbar-right">
+              <label class="toggle-chip">
+                <input id="pinnedOnlyToggle" type="checkbox">
+                <span>仅看置顶 (<span id="pinnedCount">0</span>)</span>
+              </label>
+              <label class="toggle-chip" title="录制时隐藏数值网格，前端几乎零渲染开销">
+                <input id="ecoModeToggle" type="checkbox">
+                <span>极限省电（隐藏数值）</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="ecoBanner" class="empty-state hidden">
+            <strong>极限省电模式已开启</strong>
+            <p>数值网格已暂停渲染，后台 C++ 引擎仍在全速接收并流式写入 CSV。</p>
+          </div>
+
+          <div id="emptyChannels" class="empty-state">
+            <strong>等待数据流…</strong>
+            <p>在左侧选择串口（或选择 <code>DEMO</code> 模拟源）点击「连接设备」，即可查看实时通道数值。</p>
+          </div>
+
+          <div id="channelGrid" class="channel-grid" aria-live="off"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
