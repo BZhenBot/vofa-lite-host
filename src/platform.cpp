@@ -28,37 +28,137 @@ void Serial::close(){
  if(fd>=0){::close(fd);fd=-1;}
 #endif
 }
-void Serial::open(const std::string& path,int baud){close();
+void Serial::open(const std::string& path,int baud){
+ close();
 #ifdef _WIN32
- std::string name=path;if(name.rfind("\\\\.\\",0)!=0)name="\\\\.\\"+name;handle=CreateFileA(name.c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,0,nullptr);if(handle==INVALID_HANDLE_VALUE)throw std::runtime_error("Cannot open serial port");try{DCB d{};d.DCBlength=sizeof d;if(!GetCommState(handle,&d))throw std::runtime_error("GetCommState failed");d.BaudRate=baud;d.ByteSize=8;d.Parity=NOPARITY;d.StopBits=ONESTOPBIT;d.fBinary=TRUE;d.fParity=FALSE;d.fOutxCtsFlow=FALSE;d.fOutxDsrFlow=FALSE;d.fDtrControl=DTR_CONTROL_DISABLE;d.fRtsControl=RTS_CONTROL_DISABLE;d.fOutX=FALSE;d.fInX=FALSE;if(!SetCommState(handle,&d))throw std::runtime_error("SetCommState failed");COMMTIMEOUTS t{};t.ReadIntervalTimeout=MAXDWORD;t.ReadTotalTimeoutConstant=50;if(!SetCommTimeouts(handle,&t))throw std::runtime_error("SetCommTimeouts failed");}catch(...){close();throw;}
+ std::string name=path;
+ if(name.rfind("\\\\.\\",0)!=0)name="\\\\.\\"+name;
+ handle=CreateFileA(name.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_EXISTING,0,nullptr);
+ if(handle==INVALID_HANDLE_VALUE&&GetLastError()==ERROR_ACCESS_DENIED)
+  handle=CreateFileA(name.c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,0,nullptr);
+ if(handle==INVALID_HANDLE_VALUE)throw std::runtime_error("Cannot open serial port");
+ try{
+  SetupComm(handle,65536,4096);
+  DCB d{};
+  d.DCBlength=sizeof d;
+  if(!GetCommState(handle,&d))throw std::runtime_error("GetCommState failed");
+  d.BaudRate=baud;
+  d.ByteSize=8;
+  d.Parity=NOPARITY;
+  d.StopBits=ONESTOPBIT;
+  d.fBinary=TRUE;
+  d.fParity=FALSE;
+  d.fNull=FALSE;
+  d.fDtrControl=DTR_CONTROL_ENABLE;
+  d.fRtsControl=RTS_CONTROL_ENABLE;
+  d.fDsrSensitivity=FALSE;
+  d.fAbortOnError=FALSE;
+  d.fOutxCtsFlow=FALSE;
+  d.fOutxDsrFlow=FALSE;
+  d.fOutX=FALSE;
+  d.fInX=FALSE;
+  if(!SetCommState(handle,&d))throw std::runtime_error("SetCommState failed");
+  EscapeCommFunction(handle,SETDTR);
+  EscapeCommFunction(handle,SETRTS);
+  PurgeComm(handle,PURGE_RXCLEAR|PURGE_TXCLEAR|PURGE_RXABORT|PURGE_TXABORT);
+  DWORD errors=0;
+  ClearCommError(handle,&errors,nullptr);
+  COMMTIMEOUTS t{};
+  t.ReadIntervalTimeout=MAXDWORD;
+  t.ReadTotalTimeoutConstant=50;
+  if(!SetCommTimeouts(handle,&t))throw std::runtime_error("SetCommTimeouts failed");
+ }catch(...){close();throw;}
 #else
- fd=::open(path.c_str(),O_RDONLY|O_NOCTTY|O_NONBLOCK|O_CLOEXEC);if(fd<0)throw std::runtime_error("Cannot open serial port: "+std::string(std::strerror(errno)));try{if(flock(fd,LOCK_EX|LOCK_NB))throw std::runtime_error("Serial port is locked");termios t{};if(tcgetattr(fd,&t))throw std::runtime_error("Not a serial port");cfmakeraw(&t);t.c_cflag|=CLOCAL|CREAD;t.c_cflag&=~CSTOPB;
+ constexpr int flags=O_NOCTTY|O_NONBLOCK|O_CLOEXEC;
+ fd=::open(path.c_str(),O_RDWR|flags);
+ if(fd<0&&(errno==EACCES||errno==EROFS))fd=::open(path.c_str(),O_RDONLY|flags);
+ if(fd<0)throw std::runtime_error("Cannot open serial port: "+std::string(std::strerror(errno)));
+ try{
+  if(flock(fd,LOCK_EX|LOCK_NB))throw std::runtime_error("Serial port is locked");
+  termios t{};
+  if(tcgetattr(fd,&t))throw std::runtime_error("Not a serial port");
+  cfmakeraw(&t);
+  t.c_iflag=t.c_oflag=t.c_lflag=0;
+  t.c_cflag&=~(CSIZE|PARENB|PARODD|CSTOPB);
 #ifdef CRTSCTS
- t.c_cflag&=~CRTSCTS;
+  t.c_cflag&=~CRTSCTS;
 #endif
- t.c_cc[VMIN]=0;t.c_cc[VTIME]=0;speed_t speed=B38400;bool standard=true;switch(baud){case 1200:speed=B1200;break;case 2400:speed=B2400;break;case 4800:speed=B4800;break;case 9600:speed=B9600;break;case 19200:speed=B19200;break;case 38400:speed=B38400;break;case 57600:speed=B57600;break;case 115200:speed=B115200;break;
+#ifdef CIBAUD
+  t.c_cflag&=~CIBAUD;
+#endif
+  t.c_cflag|=CS8|CREAD|CLOCAL;
+  t.c_cc[VMIN]=0;
+  t.c_cc[VTIME]=0;
+  // TCION can send VSTART even when software flow control is disabled.
+  t.c_cc[VSTART]=_POSIX_VDISABLE;
+  t.c_cc[VSTOP]=_POSIX_VDISABLE;
+  speed_t speed=B38400;
+  bool standard=true;
+  switch(baud){
+   case 1200:speed=B1200;break;
+   case 2400:speed=B2400;break;
+   case 4800:speed=B4800;break;
+   case 9600:speed=B9600;break;
+   case 19200:speed=B19200;break;
+   case 38400:speed=B38400;break;
+   case 57600:speed=B57600;break;
+   case 115200:speed=B115200;break;
 #ifdef B230400
- case 230400:speed=B230400;break;
+   case 230400:speed=B230400;break;
 #endif
 #ifdef B460800
- case 460800:speed=B460800;break;
+   case 460800:speed=B460800;break;
 #endif
 #ifdef B921600
- case 921600:speed=B921600;break;
+   case 921600:speed=B921600;break;
 #endif
- default:standard=false;}
- if(cfsetispeed(&t,speed)||cfsetospeed(&t,speed)||tcsetattr(fd,TCSANOW,&t))throw std::runtime_error("Cannot configure serial port");
+#ifdef B1000000
+   case 1000000:speed=B1000000;break;
+#endif
+#ifdef B1500000
+   case 1500000:speed=B1500000;break;
+#endif
+#ifdef B2000000
+   case 2000000:speed=B2000000;break;
+#endif
+#ifdef B3000000
+   case 3000000:speed=B3000000;break;
+#endif
+   default:standard=false;
+  }
+  if(cfsetispeed(&t,speed)||cfsetospeed(&t,speed)||tcsetattr(fd,TCSAFLUSH,&t))
+   throw std::runtime_error("Cannot configure serial port");
 #ifdef __APPLE__
- speed_t custom=static_cast<speed_t>(baud);if(ioctl(fd,IOSSIOSPEED,&custom))throw std::runtime_error("Cannot set baud rate");
+  if(!standard){
+   speed_t custom=static_cast<speed_t>(baud);
+   if(ioctl(fd,IOSSIOSPEED,&custom))throw std::runtime_error("Cannot set baud rate");
+  }
 #elif defined(__linux__)
- if(!standard){
- // Linux UAPI termios2 layout; kept separate from libc termios to avoid conflicting definitions.
- struct KernelTermios2 {unsigned int iflag,oflag,cflag,lflag;unsigned char line,cc[19];unsigned int ispeed,ospeed;};KernelTermios2 k{};
- if(ioctl(fd,_IOR('T',0x2A,KernelTermios2),&k))throw std::runtime_error("Custom baud rate unavailable");
- k.cflag=(k.cflag&~0010017u)|0010000u;k.ispeed=k.ospeed=static_cast<unsigned>(baud);if(ioctl(fd,_IOW('T',0x2B,KernelTermios2),&k))throw std::runtime_error("Cannot set custom baud rate");}
+  if(!standard){
+   // Linux UAPI termios2 layout, separate from libc's termios definition.
+   struct KernelTermios2 {
+    unsigned int iflag,oflag,cflag,lflag;
+    unsigned char line,cc[19];
+    unsigned int ispeed,ospeed;
+   } k{};
+   if(ioctl(fd,_IOR('T',0x2A,KernelTermios2),&k))
+    throw std::runtime_error("Custom baud rate unavailable");
+   // Keep the raw settings applied above and replace the output baud with BOTHER.
+   k.cflag=(k.cflag&~0010017u)|0010000u;
+   k.ispeed=k.ospeed=static_cast<unsigned>(baud);
+   if(ioctl(fd,_IOW('T',0x2D,KernelTermios2),&k)) // TCSETSF2
+    throw std::runtime_error("Cannot set custom baud rate");
+  }
 #else
- if(!standard)throw std::runtime_error("Unsupported baud rate");
+  if(!standard)throw std::runtime_error("Unsupported baud rate");
 #endif
+  int modem=0;
+  if(ioctl(fd,TIOCMGET,&modem)==0){
+   modem|=TIOCM_DTR|TIOCM_RTS;
+   ioctl(fd,TIOCMSET,&modem);
+  }
+  if(tcflush(fd,TCIOFLUSH))throw std::runtime_error("Cannot flush serial port");
+  tcflow(fd,TCION);
  }catch(...){close();throw;}
 #endif
 }
