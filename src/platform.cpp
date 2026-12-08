@@ -42,7 +42,6 @@ void Serial::open(const std::string& path,int baud){
   DCB d{};
   d.DCBlength=sizeof d;
   if(!GetCommState(handle,&d))throw std::runtime_error("GetCommState failed");
-  d.BaudRate=baud;
   d.ByteSize=8;
   d.Parity=NOPARITY;
   d.StopBits=ONESTOPBIT;
@@ -57,6 +56,10 @@ void Serial::open(const std::string& path,int baud){
   d.fOutxDsrFlow=FALSE;
   d.fOutX=FALSE;
   d.fInX=FALSE;
+  // Change the driver's cached baud so it must apply the target again.
+  d.BaudRate=baud==9600?CBR_19200:CBR_9600;
+  SetCommState(handle,&d);
+  d.BaudRate=baud;
   if(!SetCommState(handle,&d))throw std::runtime_error("SetCommState failed");
   EscapeCommFunction(handle,SETDTR);
   EscapeCommFunction(handle,SETRTS);
@@ -126,6 +129,14 @@ void Serial::open(const std::string& path,int baud){
 #endif
    default:standard=false;
   }
+  int modem=TIOCM_DTR|TIOCM_RTS;
+  ioctl(fd,TIOCMBIS,&modem);
+  // Wake the adapter before changing the baud cached by the CDC driver.
+  termios bounce=t;
+  speed_t bounce_speed=baud==9600?B19200:B9600;
+  if(cfsetispeed(&bounce,bounce_speed)||cfsetospeed(&bounce,bounce_speed)||
+     tcsetattr(fd,TCSANOW,&bounce))
+   throw std::runtime_error("Cannot set intermediate baud rate");
   if(cfsetispeed(&t,speed)||cfsetospeed(&t,speed)||tcsetattr(fd,TCSAFLUSH,&t))
    throw std::runtime_error("Cannot configure serial port");
 #ifdef __APPLE__
@@ -152,11 +163,7 @@ void Serial::open(const std::string& path,int baud){
 #else
   if(!standard)throw std::runtime_error("Unsupported baud rate");
 #endif
-  int modem=0;
-  if(ioctl(fd,TIOCMGET,&modem)==0){
-   modem|=TIOCM_DTR|TIOCM_RTS;
-   ioctl(fd,TIOCMSET,&modem);
-  }
+  ioctl(fd,TIOCMBIS,&modem);
   if(tcflush(fd,TCIOFLUSH))throw std::runtime_error("Cannot flush serial port");
   tcflow(fd,TCION);
  }catch(...){close();throw;}

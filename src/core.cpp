@@ -17,7 +17,10 @@
 namespace vofa {
 void Parser::feed(const char* data,size_t size,const std::function<void(const std::vector<float>&)>& emit){
  for(size_t i=0;i<size;++i){char c=data[i];if(protocol=="justfloat"){
-  buffer+=c;if(buffer.size()>=4&&buffer.compare(buffer.size()-4,4,std::string("\0\0\x80\x7f",4))==0){size_t n=buffer.size()-4;if(!overflow&&n>0&&n<=256&&n%4==0){std::vector<float> v;for(size_t k=0;k<n;k+=4){uint32_t bits=0;for(int b=0;b<4;++b)bits|=uint32_t(static_cast<unsigned char>(buffer[k+b]))<<(8*b);float f;std::memcpy(&f,&bits,4);v.push_back(f);}emit(v);}else ++bad;buffer.clear();overflow=false;}else if(buffer.size()>260){buffer.erase(0,buffer.size()-3);overflow=true;}
+  buffer+=c;if(buffer.size()>=4&&buffer.compare(buffer.size()-4,4,std::string("\0\0\x80\x7f",4))==0){size_t n=buffer.size()-4;if(!overflow&&n>0&&n<=256&&n%4==0){std::vector<float> v;for(size_t k=0;k<n;k+=4){uint32_t bits=0;for(int b=0;b<4;++b)bits|=uint32_t(static_cast<unsigned char>(buffer[k+b]))<<(8*b);float f;std::memcpy(&f,&bits,4);v.push_back(f);}emit(v);}else if(!overflow)++bad;buffer.clear();overflow=false;}else if(buffer.size()>260){
+   buffer.erase(0,buffer.size()-3);
+   if(!overflow){overflow=true;++bad;}
+  }
  }else{if(c=='\n'){if(overflow){++bad;}else{std::string line=buffer;auto colon=line.find(':');if(colon!=std::string::npos)line.erase(0,colon+1);std::vector<float> v;size_t p=0;bool valid=!line.empty();while(valid){auto end=line.find(',',p);std::string token=line.substr(p,end==std::string::npos?end:end-p);char* tail=nullptr;float value=std::strtof(token.c_str(),&tail);if(tail==token.c_str())valid=false;while(*tail==' '||*tail=='\t'||*tail=='\r')++tail;if(*tail||v.size()==64)valid=false;if(!valid)break;v.push_back(value);if(end==std::string::npos)break;p=end+1;}if(valid&&!v.empty())emit(v);else ++bad;}buffer.clear();overflow=false;}else if(!overflow){if(buffer.size()==16384){buffer.clear();overflow=true;}else buffer+=c;}}}
 }
 static std::tm local_time(std::time_t t){std::tm tm{};
