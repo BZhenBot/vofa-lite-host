@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="screen" x2="0" y2="1">
+      <stop stop-color="#131922"/>
+      <stop offset="1" stop-color="#0c1016"/>
+    </linearGradient>
+    <linearGradient id="sweep">
+      <stop stop-color="#38bdf8" stop-opacity="0"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity=".18"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="url(#screen)"
+        stroke="#253041" stroke-width="4"/>
+  <path d="M20 44H108 M20 68H108 M20 92H108 M40 28V104 M64 28V104 M88 28V104"
+        fill="none" stroke="#253041" stroke-width="2"/>
+  <path d="M42 28H88V104H42Z" fill="url(#sweep)"/>
+  <g fill="none" stroke="#38bdf8" stroke-linecap="round">
+    <path d="M88 28V104" stroke-width="3" opacity=".6"/>
+    <path d="M20 68H35L44 51L56 90L70 36L80 68H108" stroke-width="7" stroke-linejoin="round"/>
+  </g>
+  <circle cx="88" cy="68" r="6" fill="#38bdf8"/>
+  <circle cx="102" cy="26" r="5" fill="#22c55e"/>
+</svg>

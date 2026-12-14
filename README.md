@@ -38,6 +38,46 @@ cmake --build build --config Release
 可通过 `--config <path>` 指定配置文件。前端开发时可通过
 `--web-dir <path>` 从指定目录读取 `index.html`、`app.css` 和 `app.js`。
 
+### Linux 桌面应用 Lite Data Scan
+
+桌面版使用 GTK 3 和 WebKit2 4.1 在独立窗口中显示采集页面。请确保系统的
+`/usr/bin/python3` 能加载 PyGObject 和对应的 GTK、WebKit2 绑定，并已安装
+librsvg 用于显示 SVG 图标。仅运行上面的浏览器版时无需这些桌面依赖。
+
+在解压后的 Linux 发布包目录或源码仓库根目录运行以下命令。发布包直接使用
+自带的 `vofa_lite_host`，源码安装会先用 CMake 构建后端。
+
+```bash
+bash scripts/install-linux-app.sh
+~/.local/bin/lite-data-scan
+```
+
+默认安装到 `~/.local`，可从应用菜单或桌面快捷方式启动 **Lite Data Scan**。
+再次启动会唤起已有窗口。录制时关闭窗口，可选择继续录制或停止并退出。
+
+启动器默认在 `127.0.0.1` 上自动选用空闲端口，也可用 `--port` 指定端口。
+为避免误连其他程序，启动器需要读取 Linux 的 `/proc/net/tcp` 和后端进程的
+`/proc/<pid>/fd` 来确认监听端口归属。指定的端口被占用时，启动器会报错退出。
+
+安装脚本支持以下选项。
+
+- 用 `--prebuilt ./build/vofa_lite_host` 指定已有的后端程序，跳过构建。
+- 用 `--prefix <目录>` 更改安装位置，`--desktop-dir <目录>` 指定快捷方式位置，
+  或用 `--no-desktop` 只创建应用菜单项。
+- 用 `--seed-config ./config.json` 导入初始配置，已有配置会保留。
+
+桌面版默认使用 `~/.config/lite-data-scan/config.json`，首次保存配置或连接设备时写入。
+默认录制目录为 `~/.local/share/lite-data-scan/recordings/`。设置了
+`XDG_CONFIG_HOME` 或 `XDG_DATA_HOME` 时，分别以它们替代 `~/.config` 和
+`~/.local/share`。启动时也可用 `--config` 和 `--data-dir` 指定配置文件和后端工作目录。
+
+卸载时从发布包或源码目录运行以下命令。若安装时自定义了安装位置或快捷方式选项，
+请带上相同选项。卸载保留配置和录制文件。
+
+```bash
+bash scripts/install-linux-app.sh --uninstall
+```
+
 ## 打包与发布
 
 在目标平台安装 CMake（3.16 或更高版本）和 C++17 编译器，在仓库根目录运行对应命令：
